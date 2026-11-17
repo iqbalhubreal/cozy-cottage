@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<title>The Cozy Cottage – Multi-Machine Build</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="hud" class="glass"><h1>🏡 The Cozy Cottage</h1>
+<div class="row"><span>Step</span><b id="sStage">-</b></div>
+<div class="row"><span>Pieces placed</span><b id="sPieces">0</b></div>
+<div class="row opt"><span>Camera</span><b id="sCam">Free orbit</b></div>
+<div class="row opt"><span>FPS</span><b id="sFps">--</b></div></div>
+<div id="recBadge"><span class="dot"></span><span id="recTime">REC 00:00</span><span class="tag" id="recTag">PRO</span></div>
+<div id="countdown"><div class="num" id="cdNum">3</div><div class="sub">Auto pro shooting</div></div>
+<div id="panel" class="glass">
+ <div class="line"><button id="pauseBtn">⏸ Pause</button><button id="restartBtn">↺ Replay</button><span>Speed</span><input id="speed" type="range" min="0.5" max="3" step="0.1" value="1"><b id="speedVal">1.0×</b></div>
+ <div class="line"><button id="muteBtn">🔊 Mute</button><span>Volume</span><input id="vol" type="range" min="0" max="1" step="0.01" value="0.7"><label><input id="windChk" type="checkbox" checked> Soft wind</label></div>
+ <div class="line sync"><span>🎯 Sound sync</span><input id="syncMs" type="range" min="-200" max="300" step="5" value="0" aria-label="Piece landing sound delay in milliseconds"><b id="syncVal">0 ms</b><button id="syncReset" class="small">Reset</button></div>
+ <div class="hint" id="latHint">Negative = sound earlier, positive = later (keys , and .). Device latency is compensated automatically.</div>
+ <div class="line"><button id="recBtn" class="rec">⏺ Start Recording</button><button id="snapBtn">📷 Snapshot</button><label><input id="recSoundChk" type="checkbox" checked> Record with sound</label></div>
+ <div class="line pro"><label><input id="proChk" type="checkbox"> 🎥 <b>Auto professional shooting</b></label><span>Format</span>
+  <select id="proAspect" disabled><option value="9:16" selected>Portrait 9:16</option><option value="16:9">Landscape 16:9</option></select><span>Style</span>
+  <select id="proStyle" disabled><option value="cinematic" selected>Cinematic cuts</option><option value="loop">Seamless 10 s loop</option></select><span>Quality</span>
+  <select id="proQuality" disabled><option value="smooth">Smooth · 720p 30fps</option><option value="high" selected>High · 1080p 30fps</option><option value="ultra">Ultra · 1080p 60fps</option></select><span>Length</span>
+  <select id="proLen" disabled><option value="0">Manual stop</option><option value="15">15 s</option><option value="30">30 s</option><option value="45">45 s</option><option value="60">60 s</option><option value="120" selected>2 min</option></select></div>
+ <div class="line pro" id="loopOpts" hidden><span>🔁 Loop</span><span>Repeats</span><select id="loopCycles"><option value="1" selected>1× · 10 s</option><option value="2">2× · 20 s</option><option value="3">3× · 30 s</option></select><span>Camera</span><select id="loopCam"><option value="orbit" selected>Orbit 360°</option><option value="sway">Gentle sway</option></select></div>
+ <div class="hint" id="loopHint" hidden>Loop shows the finished cottage: the camera completes one smooth move every 10 s and the chimney smoke repeats every 5 s, so the video ends on the pose it starts on. Loops are recorded in real time, so keep this tab open and in front.</div>
+ <div class="hint">Preview and recording both render at the full selected size (high quality).</div>
+ <div class="hint kbd-hint">Space = pause · R = record · M = mute · P = snapshot · , / . = sound sync ∓5 ms · Drag/scroll = orbit (when auto shooting is off)</div>
+</div>
+<div id="quick"><button id="quickPause" aria-label="Pause or play">⏸</button><button id="quickRec" class="rec" aria-label="Start or stop recording">⏺</button><button id="panelToggle" aria-label="Show or hide controls">⚙</button></div>
+<div id="modal"><div class="card glass"><h3>🎬 Your recording</h3><video id="preview" controls playsinline></video>
+<div class="actions"><span class="info" id="vidInfo"></span><button id="closeBtn">Close</button><button id="dlBtn">⬇ Download video</button></div></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T = THREE, R = Math.random;
+const scene = new T.Scene();
+scene.background = new T.Color(0xbfe3ff);
+scene.fog = new T.Fog(0xbfe3ff, 45, 150);
+const cam = new T.PerspectiveCamera(45, 1, 0.1, 400);
+const ren = new T.WebGLRenderer({ antialias: true });
+ren.setPixelRatio(Math.min(Math.max(devicePixelRatio || 1, 2), 2.5));
+ren.shadowMap.enabled = true; ren.autoClear = false;
+ren.shadowMap.type = T.PCFSoftShadowMap;
+ren.outputEncoding = T.sRGBEncoding;
+document.body.appendChild(ren.domElement);
+const hemi = new T.HemisphereLight(0xd6ecff, 0x6fa84a, 1.05); scene.add(hemi);
+const sun = new T.DirectionalLight(0xfff0d0, 1.5);
+const SMS = 4096;
+sun.position.set(10, 16, 8); sun.castShadow = true; sun.shadow.mapSize.set(SMS, SMS);
+sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.025;
+const sc = sun.shadow.camera; sc.left = -19; sc.right = 19; sc.top = 19; sc.bottom = -19; sc.near = 1; sc.far = 75;
+scene.add(sun);
+const rim = new T.DirectionalLight(0xffb27a, 0.5); rim.position.set(-12, 7, -10); scene.add(rim);
+const lampL = new T.PointLight(0xffb050, 0, 10, 2); lampL.position.set(0, 1.9, 3.7); scene.add(lampL);
+
+/* flat-shaded toy material (crane, clouds) and smooth "hero" material (cottage) */
+const M = (c, r = 0.9, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: r, flatShading: true }, o));
+const S = (c, r = 0.8, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: r, metalness: 0 }, o));
+const g1 = new T.Mesh(new T.CircleGeometry(150, 64), S(0x5dc03f, 1)); g1.rotation.x = -Math.PI / 2; g1.receiveShadow = true; scene.add(g1);
+const g2 = new T.Mesh(new T.CircleGeometry(9, 64), S(0x7ddb55, 1)); g2.rotation.x = -Math.PI / 2; g2.position.y = 0.01; g2.receiveShadow = true; scene.add(g2);
+const g3 = new T.Mesh(new T.RingGeometry(8.6, 9.6, 64), S(0x4fb338, 1)); g3.rotation.x = -Math.PI / 2; g3.position.y = 0.008; g3.receiveShadow = true; scene.add(g3);
+
+/* palette: honey sandstone with rosy and slate accents, terracotta roof, teal door */
+const stoneM = [0xd9a46d, 0xc98f5e, 0xe0b27c, 0xbf8456, 0xcf8f7a, 0x9fa8b3, 0xd2a173].map(c => S(c, 0.95));
+const stoneLt = S(0xe9d9bb, 0.9), stoneGr = [0xb9bcc2, 0xa4a8af, 0xc9ccd2].map(c => S(c, 0.9));
+const brickM = [0xc8553d, 0xd8694a, 0xb84a35, 0xe07a55].map(c => S(c, 0.92));
+const tileM = [0xd9452a, 0xc93a22, 0xe85f2e, 0xb83220, 0xef7a3a, 0xdd5530].map(c => S(c, 0.7));
+const woodM = S(0x9a6035, 0.8), darkM = S(0x5a331b, 0.85), plankM = S(0xf7efe0, 0.8), railM = S(0xe2cfa8, 0.85), plasterM = S(0xe8d7b0, 0.9);
+const doorM = S(0x1ea39b, 0.6), doorLt = S(0x35c4bb, 0.6), shutM = S(0x1ea39b, 0.65), shutD = S(0x137a74, 0.7), frameM = S(0xf4ecd8, 0.6);
+const goldM = S(0xf2c230, 0.3, { metalness: 0.7 }), ironM = S(0x2b2f38, 0.45, { metalness: 0.5 });
+const glassM = S(0xbfeaff, 0.12, { metalness: 0.2, emissive: 0xffb050, emissiveIntensity: 0 });
+const lanternM = S(0xffe9a0, 0.4, { emissive: 0xffc860, emissiveIntensity: 0.9 });
+const green = [0x45b83a, 0x5ccc45, 0x34a032, 0x6fdc50].map(c => S(c, 0.85));
+const pineM = [0x1f8f4a, 0x27a559, 0x2fb866].map(c => S(c, 0.85));
+const blossomM = [0xff8fc0, 0xffa9d0, 0xff7ab0].map(c => S(c, 0.85));
+const FC = [0xff4f8b, 0xffd23f, 0xff7a1a, 0xb06cff, 0xffffff, 0xff3b3b, 0x4db8ff];
+const fMat = {}; const fm = c => fMat[c] || (fMat[c] = S(c, 0.6));
+const pick = a => a[(R() * a.length) | 0];
+
+const house = new T.Group(); scene.add(house);
+const stages = []; let cur;
+const geo = {};
+function stage(name, span) { cur = { name, span, items: [] }; stages.push(cur); }
+function put(o, x, y, z) {
+  o.position.set(x, y, z);
+  o.userData.p = [x, y, z]; o.userData.sx = (R() - 0.5) * 1.6; o.userData.sz = (R() - 0.5) * 1.6;
+  o.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+  o.visible = false; house.add(o); cur.items.push(o); return o;
+}
+function bx(w, h, d, m, x, y, z, rx = 0, ry = 0) {
+  const k = w + ',' + h + ',' + d;
+  const o = new T.Mesh(geo[k] || (geo[k] = new T.BoxGeometry(w, h, d)), m);
+  o.rotation.set(rx, ry, 0); return put(o, x, y, z);
+}
+/* bevelled (rounded-edge) box: catches light on every edge, far richer than a hard cube */
+const rgeo = {};
+function rbg(w, h, d, b) {
+  const k = w + ',' + h + ',' + d + ',' + b; if (rgeo[k]) return rgeo[k];
+  const sh = new T.Shape(), x = w / 2 - b, y = h / 2 - b;
+  sh.moveTo(-x, -y); sh.lineTo(x, -y); sh.lineTo(x, y); sh.lineTo(-x, y); sh.closePath();
+  const dep = Math.max(0.001, d - 2 * b);
+  const g = new T.ExtrudeGeometry(sh, { depth: dep, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 2, cur<script src="script.js"></script>
